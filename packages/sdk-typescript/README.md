@@ -605,9 +605,9 @@ npx -y @hue-run/sdk@latest traces import upload ./exports.hue-import --authoriza
   name, in these formats: OTLP/JSON, OTLP protobuf and OpenTelemetry Collector file exports,
   Jaeger, Zipkin v2, Langfuse (API answers, UI downloads and blob-storage files), Braintrust span
   rows, LangSmith runs, Arize Phoenix spans, MLflow traces, Opik exports, W&B Weave calls, Datadog
-  LLM Observability spans, OpenAI Agents SDK traces, Raindrop events and span rows, Helicone
-  requests, ATIF v1.7 and v1.8, and OpenAI chat, OpenAI Responses and Anthropic Messages
-  transcripts. One `prepare` reads up to 256 MiB decompressed; prepare a larger export in parts.
+  LLM Observability spans, OpenAI Agents SDK traces, Claude Code sessions and Claude Agent SDK
+  message streams, Raindrop events and span rows, Helicone requests, ATIF v1.7 and v1.8, and
+  OpenAI chat, OpenAI Responses and Anthropic Messages transcripts. One `prepare` reads up to 256 MiB decompressed; prepare a larger export in parts.
 - `prepare` writes each trace as gzip OTLP/JSON batches beside a manifest. Spans of OTLP exports
   (Jaeger API v3 answers included) are kept as recorded, and Jaeger, Zipkin and Phoenix spans
   become the OTLP spans they were. Every other record becomes the GenAI spans Hue reads, with its

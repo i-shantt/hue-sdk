@@ -8,6 +8,19 @@ refuses to publish a version without a matching entry below.
 
 ## @hue-run/sdk (TypeScript)
 
+### [Unreleased]
+
+#### Added
+
+- `hue traces import prepare` reads Claude Code sessions as format `claude_code`: session
+  transcripts (`~/.claude/projects/<project>/<session>.jsonl` and the subagent files beside them),
+  sessions the Claude Agent SDK ran included, and Claude Agent SDK message streams as the
+  TypeScript `query()` yields them or `claude -p --output-format stream-json` prints them. Each
+  request becomes a trace with a model span per API response (the request's conversation before
+  it, model, token usage), tool spans paired with their results (failures, MCP servers as
+  `mcp.server.name`), subagents nested beneath the call that started them, and compactions; the
+  session id is the conversation.
+
 ### [0.31.0] - 2026-12-02
 
 #### Breaking

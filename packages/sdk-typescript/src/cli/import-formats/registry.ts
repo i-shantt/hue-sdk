@@ -3,6 +3,7 @@ import type { ImportAdapter } from "./adapter.js";
 import { agentEventAdapters } from "./agent-events.js";
 import { atif } from "./atif.js";
 import { braintrust } from "./braintrust.js";
+import { claudeCodeSkipReason } from "./claude-code.js";
 import { langfuse, langfuseObservations } from "./langfuse.js";
 import { langsmithRuns } from "./langsmith.js";
 import { mlflowTraces } from "./mlflow.js";
@@ -70,6 +71,8 @@ export function unrecognizedReason(value: unknown): string {
     return "an OTLP logs export; only traces are imported";
   if (Array.isArray(value.resourceMetrics) || Array.isArray(value.resource_metrics))
     return "an OTLP metrics export; only traces are imported";
+  const claudeCode = claudeCodeSkipReason(value);
+  if (claudeCode) return claudeCode;
   for (const key of ["data", "events", "observations"])
     if (Array.isArray(value[key]) && !(value[key] as unknown[]).length)
       return "an export page with no records";

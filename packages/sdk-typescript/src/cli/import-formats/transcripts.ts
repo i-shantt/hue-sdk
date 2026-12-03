@@ -221,7 +221,7 @@ interface Turn {
 /** What a transcript's turns may repeat together, as much as one file may decompress to: each
  * turn's span holds the conversation before it, so a long transcript repeats its early messages
  * once per turn. */
-const MAX_REPEATED_BYTES = 64 * 1024 * 1024;
+export const MAX_REPEATED_BYTES = 64 * 1024 * 1024;
 
 /** The block of a recorded message that a part was read from: the message when it holds the part
  * alone, else the element of its content or tool calls the part came from, else the part as read.

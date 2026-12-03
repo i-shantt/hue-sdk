@@ -30,3 +30,20 @@ message is invented; the shapes follow each vendor's published SDK source or API
   output) beside its `output`.
 - `anthropic-messages.jsonl`: a Messages API request with a system prompt, two tool uses and their
   results (one `is_error`), and a response with thinking, text and cache usage.
+- `claude-code-session/`: a Claude Code session directory as `~/.claude/projects/<project>/` holds
+  it: the session transcript, its subagent's lines in `<session>/subagents/agent-<id>.jsonl` and
+  the subagent's `.meta.json`. Three requests (parallel tool calls with one failure, MCP tools,
+  thinking and redacted thinking, an image tool result, a `Task` subagent linked by its result's
+  `agentId`; a call interrupted before its result; an API error Claude Code recorded as a message,
+  a retry and an older per-message `costUSD`) and a manual `/compact`, beside an attachment, a file
+  history snapshot, a summary and a record type the importer does not know. Each response's lines
+  repeat its usage, its first line with fewer output tokens as a stream would write it. Shape from
+  Claude Code 2.0 and 2.1 transcripts.
+- `claude-agent-sdk-stream.jsonl`: a Claude Agent SDK message stream (`SDKMessage` lines, as
+  `claude -p --output-format stream-json --verbose` prints them) of two runs of one session: an
+  `init`, parallel calls with a failed one, a `Task` subagent whose messages carry
+  `parent_tool_use_id`, a `result` with usage and `total_cost_usd`, a `stream_event`, and a
+  resumed run whose prompt is echoed after its `init` (`isReplay`), ended by `error_max_turns`
+  with a running total above the first run's. As in the published types, assistant messages carry
+  a `timestamp` and user messages none. Shape from the `@anthropic-ai/claude-agent-sdk` message
+  types.

@@ -683,8 +683,8 @@ stopped.
 `hue traces import` brings historical traces into Hue from exports you already hold: OpenTelemetry
 exports (OTLP/JSON, binary OTLP and OpenTelemetry Collector files, Jaeger, Zipkin), the exports of
 LLM observability tools (Langfuse, Braintrust, LangSmith, Arize Phoenix, MLflow, Opik, W&B Weave,
-Datadog LLM Observability, Helicone, Raindrop events and spans), OpenAI Agents SDK traces, ATIF trajectories and
-plain chat transcripts. It needs no project key. `prepare` runs on the machine that holds the
+Datadog LLM Observability, Helicone, Raindrop events and spans), OpenAI Agents SDK traces, Claude
+Code sessions and Claude Agent SDK message streams, ATIF trajectories and plain chat transcripts. It needs no project key. `prepare` runs on the machine that holds the
 exports and sends nothing; a Hue MCP connection then authorizes the delivery
 (`prepare_trace_import`); `upload` delivers the bundle with that authorization, and
 `get_trace_import` reports what arrived.
@@ -749,6 +749,7 @@ conversation (`gen_ai.conversation.id`); a tool span, tool row or tool call neve
 | `opik_traces` | The files `opik export … project …` writes, or spans alone (the spans API page or JSON Lines) | `trace` (with `id` and `start_time`) beside `spans`; or a span with `id`, `trace_id`, an Opik `type` (`general`, `tool`, `llm`, `guardrail`) and `start_time`, alone or in `content` | metadata (`userId`, `user_id`, …); the trace's `thread_id`, else its metadata's; never `created_by` |
 | `weave_calls` | W&B Weave calls: the calls stream's JSON Lines, a list of calls, `{"calls": […]}` or `{"call": …}` | `id`, `trace_id`, `op_name` and `started_at` | `attributes` (`userId`, `user_id`, …); `thread_id`, else in `attributes`; never `wb_user_id` |
 | `openai_agents` | OpenAI Agents SDK `Trace.export()` and `Span.export()` records, one per line or in a list, or the `{"data": […]}` body its exporter posts | `"object": "trace"` with `id`, or `"object": "trace.span"` with `trace_id` | the trace metadata's `userId` (or `user_id`); `group_id`, else a conversation field of the metadata |
+| `claude_code` | Claude Code session transcripts (`~/.claude/projects/<project>/<session>.jsonl`, with subagents' lines in `<session>/subagents/*.jsonl`), sessions the Claude Agent SDK ran included, and Claude Agent SDK message streams as the TypeScript `query()` yields them or `claude -p --output-format stream-json --verbose` prints them | a `user`, `assistant` or `system` line with `sessionId`, `uuid` and `parentUuid`; or a `user`, `assistant`, `system` or `result` message with `session_id` (and `parent_tool_use_id` beside a message) | no end user is recorded, so `--user-key` names one; the session id is the conversation |
 | `raindrop` | Raindrop events: elements of a `POST /v1/events/track` payload, or a Query API `GET /v1/events` answer | `event` with `ai_data` (or with `event_id` and `user_id`), or `event_name` with `user_input` and `assistant_output`, alone or in `data` | `user_id`; `convo_id` |
 | `raindrop_spans` | Raindrop's span rows: a Query API `GET /v1/traces?event_id=` answer, one row, or one per line | `trace_id`, `span_id`, `span_name`, `start_time_ns` and a Raindrop `span_type` (`INTERNAL`, `LLM_GENERATION`, `LLM_GENERATION_STREAM`, `TOOL_CALL`), alone or in `data` | the association attributes Raindrop's SDKs stamp on every span (`traceloop.association.properties.user_id` and `convo_id`, `ai.telemetry.metadata.raindrop.*`); the rows name no event, so `--user-key` names a user they lack |
 | `helicone` | Helicone requests: `npx @helicone/export` JSON or JSON Lines (`--include-body` for the bodies), or the `query-clickhouse` API answer | `request_id` and `request_created_at` with `response_status`, `request_user_id` or `request_properties`, alone or in `data` | `request_user_id`, never `helicone_user` (the Helicone account); the `Helicone-Session-Id` property |
@@ -802,6 +803,35 @@ way, since a vendor's own id of that length (a 22-character short UUID) can read
   logged with the request, else the last turn when the conversation ends with it; a conversation
   that goes on past its last turn, as a request logged without its response does, is the agent's
   input whole and has no reply, as is a Responses request logged with an empty `output`.
+- A Claude Code session is one trace per request: a prompt and what followed it up to the next
+  (in a transcript), or a run up to its `result` (in a stream), all under the session id as the
+  conversation. Records before a session's first prompt, a stream's prompt echoed after `init`, a
+  message typed while a tool call ran and a compaction just before a prompt join the request they
+  belong to; a prompt Claude Code wrote itself is named by `claude_code.prompt_source`
+  (`task_notification`, `slash_command`). The root `invoke_agent` span has the prompt and the final
+  reply, and ends at the request's last response, tool result or result. Each API response is one
+  `chat` span (Claude Code writes each content block on a line of its own; lines sharing
+  `message.id` are one response) holding the request's conversation before it, as a plain
+  transcript's turns do and under the same bound (a request whose calls together repeat more than
+  64 MiB is refused), with the model, the response id, the provider (`anthropic`, or `aws.bedrock`
+  and `gcp.vertex_ai` by their message ids) and the token usage. Each `tool_use` is an
+  `execute_tool` span with the `tool_result` that answers it (`is_error` fails it; an MCP tool's
+  server, from `mcp__<server>__<tool>`, is `mcp.server.name`, read up to the first `__` after the
+  prefix); a subagent is an `invoke_agent <type>` span beneath the call that started it, linked by
+  the call result's `agentId` or by `parent_tool_use_id`; a `compact_boundary` is a `compaction`
+  span with its summary. Other system records and interruptions are events on the root. A stream
+  message's `output_tokens` is a placeholder counted when its response began, so a stream's model
+  spans carry input and cache tokens only and the run's output tokens from `result.usage` go on the
+  root. A failed result is an error typed by its `api_error_status`, its `error_…` subtype, else
+  `api_error`, with its `errors` as the message. `result.total_cost_usd` is kept as
+  `claude_code.total_cost_usd`: Claude Code's client-side estimate, a running total of the whole
+  call (subagents included, and a resumed session's earlier spend from Claude Code 2.1.277), not the
+  run's own cost; an older transcript's per-message `costUSD` is `claude_code.cost_usd` on its
+  `chat` span. Attachments, file history snapshots and Claude Code's other bookkeeping lines are
+  listed in `files.skipped` with the reason. Prepare a session's transcript together with its
+  `subagents/` folder, and import its transcript or its stream, not both: each converts to traces
+  of its own. Claude Code documents the transcript format as internal and changing between
+  versions; the Agent SDK's `getSessionMessages()` is its supported reader.
 - A vendor's own evaluation recorded inside a production trace is read as such, not as the
   agent's work: a Braintrust span with `purpose: "scorer"` or of type `score`, `automation`,
   `facet`, `classifier`, `preprocessor` or `review` (online scoring adds them to production
@@ -818,7 +848,9 @@ Rules shared by the row formats:
   the export does not hold leaves the span a root of its trace, the original kept as
   `hue.import.original_parent_span_id`. A Raindrop event without an `event_id` and a transcript
   without an id of its own are named by the SHA-256 of the record's canonical JSON, so the same
-  record in two files is one trace.
+  record in two files is one trace. A Claude Code request's trace key is
+  `<sessionId>:<uuid of its first record>` (the prompt's, usually), a record without a `uuid`
+  named by a digest of its canonical JSON.
 - Copies: a record exported more than once keeps its latest copy, by the field the format records
   it in (Braintrust's `_xact_id`, Langfuse's `updatedAt`, Opik's `last_updated_at`, Helicone's
   `updated_at`, the ended copy of a LangSmith run, a Weave call, an OpenAI Agents span or a
@@ -863,7 +895,9 @@ Rules shared by the row formats:
   - a format that takes an instant from another field names that too: Braintrust's `created`
     (`start_from_created`), a LangSmith run's `dotted_order` (`start_from_dotted_order`), a
     Helicone request's `delay_ms` (`end_from_latency`) and a Raindrop span's `duration_ns`
-    (`end_from_duration`);
+    (`end_from_duration`), and a Claude Code model span's start from the latest record before
+    its response (`start_from_previous_record`), else its response's first line
+    (`start_from_first_block`);
   - an event recorded without a time (a Braintrust log row, an MLflow span event) is placed at its
     span's start (`event_at_span_start`).
 
